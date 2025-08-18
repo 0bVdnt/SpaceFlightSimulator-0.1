@@ -96,7 +96,7 @@ main::proc() {
 
         p1_final := rl.Vector2{ p1_rotated.x + player.position.x,   p1_rotated.y + player.position.y }
         p2_final := rl.Vector2{ p2_rotated.x + player.position.x,   p2_rotated.y + player.position.y }
-        p3_final := rl.Vector2{ p2_rotated.x + player.position.x,   p3_rotated.y + player.position.y }
+        p3_final := rl.Vector2{ p3_rotated.x + player.position.x,   p3_rotated.y + player.position.y }
 
         // Draw some text on screen
         rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
