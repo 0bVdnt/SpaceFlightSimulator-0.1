@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:math"
+import "core:strings"
 import rl "vendor:raylib"
 
 Ship :: struct {
@@ -43,8 +44,17 @@ main :: proc() {
 	// The gravitational constant -> temporary
 	G: f32 = 0.1
     
+    // Camera instance
+    camera := rl.Camera2D{
+        target = player.position, // Make the camera follow the player
+        offset = {screenWidth / 2, screenHeight / 2}, // Place the player in the centre of the screen
+        rotation = 0.0,
+        zoom = 1.0, // Start with no zoom
+    }
+
 	// Game loop
 	for !rl.WindowShouldClose() {
+
         // Updation logic
 		// Get vector from player to planet
 		playerToPlanet := rl.Vector2 {
@@ -68,41 +78,48 @@ main :: proc() {
         // Apply this force to the velocity of the ship
 		player.velocity.x += direction.x * force
 		player.velocity.y += direction.y * force
-
+        
         // Based on player input
 		rotationRadian := player.rotation * rl.DEG2RAD
 		if rl.IsKeyDown(rl.KeyboardKey.RIGHT) {
-			player.rotation += 2.0 // Rotate to right
+            player.rotation += 2.0 // Rotate to right
 		}
-
+        
 		if rl.IsKeyDown(rl.KeyboardKey.LEFT) {
-			player.rotation -= 2.0 // Rotate leftwards
+            player.rotation -= 2.0 // Rotate leftwards
 		}
-
+        
 		if rl.IsKeyDown(rl.KeyboardKey.UP) {
-			// Acceleration based on rotation
+            // Acceleration based on rotation
 			acceleration := rl.Vector2 {
-				math.sin(rotationRadian) * 0.1,
+                math.sin(rotationRadian) * 0.1,
 				-math.cos(rotationRadian) * 0.1,
 			}
 			// Add acceleration to velocity
 			player.velocity.x += acceleration.x
 			player.velocity.y += acceleration.y
 		}
-
+        
 		// Update position based on velocity
 		player.position.x += player.velocity.x
 		player.position.y += player.velocity.y
-
+        
 		// Deceleration
 		// player.velocity.x *= 0.99
 		// player.velocity.y *= 0.99
-
+        
 		// Screen Wrapping
 		if player.position.x > screenWidth {player.position.x = 0}
 		if player.position.x < 0 {player.position.x = screenWidth}
 		if player.position.y > screenHeight {player.position.y = 0}
 		if player.position.y < 0 {player.position.y = screenHeight}
+        
+        camera.target = player.position
+
+        // Use mouse wheel to zoom
+        camera.zoom += rl.GetMouseWheelMove() * 0.05
+        if camera.zoom > 3.0 { camera.zoom = 3.0 }
+        if camera.zoom < 0.1 { camera.zoom = 0.1 }
 
 		// Drawing
 		rl.BeginDrawing()
@@ -110,35 +127,37 @@ main :: proc() {
 		// Make background black
 		rl.ClearBackground(rl.BLACK)
 
-        // The planet !!!
-        rl.DrawCircleV(planet.position, planet.radius, rl.MAROON);
+        
+        // Start drawing in camera mode
+        rl.BeginMode2D(camera)
+            // The planet !!!
+            rl.DrawCircleV(planet.position, planet.radius, rl.MAROON);
+            // The spaceship !!!
+            // The shape of the ship
+            p1_init := rl.Vector2{0, -20}
+            p2_init := rl.Vector2{-15, 15}
+            p3_init := rl.Vector2{15, 15}
+            p1_rotated := rl.Vector2 {
+                p1_init.x * math.cos(rotationRadian) - p1_init.y * math.sin(rotationRadian),
+                p1_init.x * math.sin(rotationRadian) + p1_init.y * math.cos(rotationRadian),
+            }
+            p2_rotated := rl.Vector2 {
+                p2_init.x * math.cos(rotationRadian) - p2_init.y * math.sin(rotationRadian),
+                p2_init.x * math.sin(rotationRadian) + p2_init.y * math.cos(rotationRadian),
+            }
+            p3_rotated := rl.Vector2 {
+                p3_init.x * math.cos(rotationRadian) - p3_init.y * math.sin(rotationRadian),
+                p3_init.x * math.sin(rotationRadian) + p3_init.y * math.cos(rotationRadian),
+            }
+            p1_final := rl.Vector2{p1_rotated.x + player.position.x, p1_rotated.y + player.position.y}
+            p2_final := rl.Vector2{p2_rotated.x + player.position.x, p2_rotated.y + player.position.y}
+            p3_final := rl.Vector2{p3_rotated.x + player.position.x, p3_rotated.y + player.position.y}
 
-		// The spaceship !!!
-		// The shape of the ship
-		p1_init := rl.Vector2{0, -20}
-		p2_init := rl.Vector2{-15, 15}
-		p3_init := rl.Vector2{15, 15}
+            rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
+        rl.EndMode2D()
 
-		p1_rotated := rl.Vector2 {
-			p1_init.x * math.cos(rotationRadian) - p1_init.y * math.sin(rotationRadian),
-			p1_init.x * math.sin(rotationRadian) + p1_init.y * math.cos(rotationRadian),
-		}
-
-		p2_rotated := rl.Vector2 {
-			p2_init.x * math.cos(rotationRadian) - p2_init.y * math.sin(rotationRadian),
-			p2_init.x * math.sin(rotationRadian) + p2_init.y * math.cos(rotationRadian),
-		}
-
-		p3_rotated := rl.Vector2 {
-			p3_init.x * math.cos(rotationRadian) - p3_init.y * math.sin(rotationRadian),
-			p3_init.x * math.sin(rotationRadian) + p3_init.y * math.cos(rotationRadian),
-		}
-
-		p1_final := rl.Vector2{p1_rotated.x + player.position.x, p1_rotated.y + player.position.y}
-		p2_final := rl.Vector2{p2_rotated.x + player.position.x, p2_rotated.y + player.position.y}
-		p3_final := rl.Vector2{p3_rotated.x + player.position.x, p3_rotated.y + player.position.y}
-
-		// Draw some text on screen
-		rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
+        // Things that shouldn't move with camera
+        // zoom_text := strings.clone_to_cstring(fmt.aprintf("Zoom: %v", camera.zoom, context.temp_allocator))
+        rl.DrawText(rl.TextFormat("Zoom: %.2f", camera.zoom), 10, 10, 20, rl.WHITE)
 	}
 }
