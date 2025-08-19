@@ -24,12 +24,17 @@ main :: proc() {
 	screenWidth :: 800
 	screenHeight :: 600
 
+	G: f32 = 0.1 // The gravitational constant -> temporary
+	SAFE_LANDING_SPEED: f32 = 1 // max speed for a safe landing
+	landed := false // track landing state
+	ATMOSPHERE_HEIGHT: f32 = 75.0 // from the surface of the planet
+	
 	// Create the game window
 	rl.InitWindow(screenWidth, screenHeight, "Odyssey Space Saga")
 	defer rl.CloseWindow() // This runs at the end to clean up the window
 	// Set game frame rate to run at 60 fps
 	rl.SetTargetFPS(60)
-
+	
 	playerInitPos := rl.Vector2{screenWidth / 4, screenHeight / 2}
 	playerInitVelo := rl.Vector2{0, -2.0}
 	// Create Ship instance
@@ -46,10 +51,6 @@ main :: proc() {
 		radius   = 50.0,
 	}
 
-	// The gravitational constant -> temporary
-	G: f32 = 0.1
-    SAFE_LANDING_SPEED: f32 = 1 // max speed for a safe landing
-	landed := false // track landing state
 
 	// Camera instance
 	camera := rl.Camera2D {
@@ -107,6 +108,20 @@ main :: proc() {
 			// Apply this force to the velocity of the ship
 			player.velocity.x += direction.x * force
 			player.velocity.y += direction.y * force
+
+			altitude := planetDist - planet.radius;
+			if altitude < ATMOSPHERE_HEIGHT {
+				speed := rl.Vector2Length(player.velocity)
+				dragMagnitude := speed * speed * 0.2; // Temporary Drag constant
+
+				if speed > 0 {
+					dragForce_x := (-player.velocity.x / speed) * dragMagnitude
+					dragForce_y := (-player.velocity.y / speed) * dragMagnitude
+					// Apply drag to slow the ship down 
+					player.velocity.x += dragForce_x
+					player.velocity.y += dragForce_y
+				}
+			}
 			
 			// Based on player input
 			rotationRadian = player.rotation * rl.DEG2RAD
@@ -215,9 +230,14 @@ main :: proc() {
 
 		speed := rl.Vector2Length(player.velocity)
         altitude := planetDist - planet.radius
+		altitudeColor := rl.WHITE
+
+		if altitude < ATMOSPHERE_HEIGHT {
+			altitudeColor = rl.ORANGE // Warning: Into the atmosphere of the planet
+		}
 		// Things that shouldn't move with camera
 		if landed {
-            rl.DrawText("Congratulations !!! Landing Successful !!!", 180, 250, 40, rl.GREEN)
+            rl.DrawText("Congratulations !!! Landing Successful !!!", 80, 250, 30, rl.GREEN)
         }
 		rl.DrawText(rl.TextFormat("Zoom: %.2f", camera.zoom), 10, 10, 20, rl.WHITE)
 		rl.DrawText(rl.TextFormat("Speed: %.2f", speed), 10, 40, 20, rl.WHITE)
