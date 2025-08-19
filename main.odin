@@ -5,29 +5,31 @@ import "core:math"
 import "core:strings"
 import rl "vendor:raylib"
 
+// Custom f64 vector
+Vector2_f64 :: struct { x, y: f64}
+
 Ship :: struct {
-	position: rl.Vector2,
-	velocity: rl.Vector2,
+	position: Vector2_f64,
+	velocity: Vector2_f64,
 	rotation: f32,
 }
 
 Planet :: struct {
-	position: rl.Vector2,
-	mass:     f32,
-	radius:   f32,
+	position: Vector2_f64,
+	mass:     f64,
+	radius:   f64,
 }
 
 SIM_STEPS     :: 5000  // How many steps into the future to predict
-SIM_TIMESTEP  :: 0.2  // How large each simulation step is
+SIM_TIMESTEP  :: 2.0   // How large each simulation step is
+
+Vector2_f64Length :: proc(v: Vector2_f64) -> f64 { // Manual Vector2Length for f64
+	return math.sqrt(v.x*v.x + v.y*v.y);
+}
 
 main :: proc() {
 	screenWidth :: 800
 	screenHeight :: 600
-
-	G: f32 = 0.1 // The gravitational constant -> temporary
-	SAFE_LANDING_SPEED: f32 = 1 // max speed for a safe landing
-	landed := false // track landing state
-	ATMOSPHERE_HEIGHT: f32 = 75.0 // from the surface of the planet
 	
 	// Create the game window
 	rl.InitWindow(screenWidth, screenHeight, "Odyssey Space Saga")
@@ -35,47 +37,54 @@ main :: proc() {
 	// Set game frame rate to run at 60 fps
 	rl.SetTargetFPS(60)
 	
-	playerInitPos := rl.Vector2{screenWidth / 4, screenHeight / 2}
-	playerInitVelo := rl.Vector2{0, -2.0}
+	playerInitPos := Vector2_f64{-1_000_000, 0} // 1000 km away
+	playerInitVelo := Vector2_f64{0, 250} // Orbital Velocity in m/s
+	
 	// Create Ship instance
 	player := Ship {
 		position = playerInitPos,
 		velocity = playerInitVelo,
-		rotation = 0.0,
+		rotation = 90.0,
 	}
-
+	
 	// Create planet instance
-	planet := Planet {
-		position = {screenWidth / 2, screenHeight / 2},
-		mass     = 10000.0,
-		radius   = 50.0,
+	planet := Planet { // A planet similar to size of a moon
+		position = {0, 0},
+		mass     = 5.29e22,
+		radius   = 600,
 	}
-
+	
+	G: f64 = 6.674e-11 // The gravitational constant
+	SAFE_LANDING_SPEED: f64 = 5.0 // max speed for a safe landing (m/s)
+	ATMOSPHERE_HEIGHT: f64 = 80_000 // from the surface of the planet
+	THRUSTER_STRENGTH: f64 = 20.0
+	
+	landed := false // track landing state
 
 	// Camera instance
 	camera := rl.Camera2D {
-		target   = player.position, // Make the camera follow the player
+		target   = {f32(player.position.x), f32(player.position.y)}, // Make the camera follow the player
 		offset   = {screenWidth / 2, screenHeight / 2}, // Place the player in the centre of the screen
 		rotation = 0.0,
-		zoom     = 1.0, // Start with no zoom
+		zoom     = 0.0005, // Start very zoomed out
 	}
 
 	// Game loop
 	for !rl.WindowShouldClose() {
 		// Trajectory Prediction:
 		// Create an array to store the points of our future path
-		path: [SIM_STEPS]rl.Vector2
-		rotationRadian: f32
-		planetDist: f32
+		path: [SIM_STEPS]Vector2_f64
+		planetDist: f64
+
 		if (!landed) {
 			// Updation logic
 			// Get vector from player to planet
-			playerToPlanet := rl.Vector2 {
+			playerToPlanet := Vector2_f64 {
 				planet.position.x - player.position.x,
 				planet.position.y - player.position.y,
 			}
 			// Dist between planet and the spaceship
-			planetDist = rl.Vector2Length(playerToPlanet)
+			planetDist = Vector2_f64Length(playerToPlanet)
 			// To avoid div by zero
 			if planetDist < 1.0 {
 				planetDist = 1.0
@@ -85,7 +94,7 @@ main :: proc() {
 			if planetDist < planet.radius {
 				// // Deflect player in the opposite direction after collision
 				// player.velocity = -player.velocity
-				speed := rl.Vector2Length(player.velocity) // Speed at impact
+				speed := Vector2_f64Length(player.velocity) // Speed at impact
 				if speed <= SAFE_LANDING_SPEED {
 					// Landing successful
 					landed = true;
@@ -97,22 +106,21 @@ main :: proc() {
 					player.rotation = 90.0
 				}
 			}
-
+		// Gravity
 			// Force calculation (using newton's laws): F = G * m1 * m2 / d^2
 			// (Assuming ship to be of unit mass)
 			force := G * planet.mass / (planetDist * planetDist)
-
 			// Find the direction to the planet
-			direction := rl.Vector2{playerToPlanet.x / planetDist, playerToPlanet.y / planetDist}
-
+			direction := Vector2_f64{playerToPlanet.x / planetDist, playerToPlanet.y / planetDist}
 			// Apply this force to the velocity of the ship
 			player.velocity.x += direction.x * force
 			player.velocity.y += direction.y * force
-
+		
+		// Atmospheric Drag
 			altitude := planetDist - planet.radius;
 			if altitude < ATMOSPHERE_HEIGHT {
-				speed := rl.Vector2Length(player.velocity)
-				dragMagnitude := speed * speed * 0.2; // Temporary Drag constant
+				speed := Vector2_f64Length(player.velocity)
+				dragMagnitude := speed * speed * 0.0000002; // Drag constant
 
 				if speed > 0 {
 					dragForce_x := (-player.velocity.x / speed) * dragMagnitude
@@ -122,22 +130,21 @@ main :: proc() {
 					player.velocity.y += dragForce_y
 				}
 			}
-			
+
+		// Player input
 			// Based on player input
-			rotationRadian = player.rotation * rl.DEG2RAD
 			if rl.IsKeyDown(rl.KeyboardKey.RIGHT) {
 				player.rotation += 2.0 // Rotate to right
 			}
-			
 			if rl.IsKeyDown(rl.KeyboardKey.LEFT) {
 				player.rotation -= 2.0 // Rotate leftwards
 			}
-			
 			if rl.IsKeyDown(rl.KeyboardKey.UP) {
+				rotationRadian := player.rotation * rl.DEG2RAD
 				// Acceleration based on rotation
-				acceleration := rl.Vector2 {
-					math.sin(rotationRadian) * 0.1,
-					-math.cos(rotationRadian) * 0.1,
+				acceleration := Vector2_f64{
+					math.sin(f64(rotationRadian)) * THRUSTER_STRENGTH,
+					-math.cos(f64(rotationRadian)) * THRUSTER_STRENGTH,
 				}
 				// Add acceleration to velocity
 				player.velocity.x += acceleration.x
@@ -155,23 +162,15 @@ main :: proc() {
 		
 			// Run the prediction loop
 			for i in 0..<SIM_STEPS {
-				// 1. Calculate gravity on the ghost ship
-				ghostToPlanet := rl.Vector2{planet.position.x - ghost_pos.x, planet.position.y - ghost_pos.y}
-				distance := rl.Vector2Length(ghostToPlanet)
-				if distance < 1.0 { distance = 1.0 }
-		
-				force := G * planet.mass / (distance * distance)
-				direction := rl.Vector2{ghostToPlanet.x / distance, ghostToPlanet.y / distance}
-		
-				// 2. Update ghost's velocity (scaled by our timestep)
-				ghost_vel.x += direction.x * force * SIM_TIMESTEP
-				ghost_vel.y += direction.y * force * SIM_TIMESTEP
-		
-				// 3. Update ghost's position
+				ghostToPlanet := Vector2_f64{planet.position.x - ghost_pos.x, planet.position.y - ghost_pos.y}
+				distGhost := Vector2_f64Length(ghostToPlanet)
+				if distGhost < 1.0 { distGhost = 1.0 }
+				forceGhost := G * planet.mass / (distGhost * distGhost)
+				direction := Vector2_f64{ghostToPlanet.x / distGhost, ghostToPlanet.y / distGhost}
+				ghost_vel.x += direction.x * forceGhost * SIM_TIMESTEP
+				ghost_vel.y += direction.y * forceGhost * SIM_TIMESTEP
 				ghost_pos.x += ghost_vel.x * SIM_TIMESTEP
 				ghost_pos.y += ghost_vel.y * SIM_TIMESTEP
-		
-				// 4. Store the new position in our path array
 				path[i] = ghost_pos
 			}
 
@@ -185,50 +184,43 @@ main :: proc() {
 			// if player.position.y > screenHeight {player.position.y = 0}
 			// if player.position.y < 0 {player.position.y = screenHeight}
 
-			camera.target = player.position
-
-			// Use mouse wheel to zoom
-			camera.zoom += rl.GetMouseWheelMove() * 0.05
-			if camera.zoom > 3.0 {camera.zoom = 3.0}
-			if camera.zoom < 0.1 {camera.zoom = 0.1}
+		// Camera
+			camera.target = {f32(player.position.x), f32(player.position.y)}
+			camera.zoom += rl.GetMouseWheelMove() * camera.zoom * 0.1 // Zoom relative to current zoom level
+			if camera.zoom < 0.00001 {camera.zoom = 0.00001}
 		}
-		// Drawing
+		
+	// Drawing
 		rl.BeginDrawing()
 		defer rl.EndDrawing()
-		// Make background black
-		rl.ClearBackground(rl.BLACK)
+		rl.ClearBackground(rl.BLACK) // Make background black
 
-		// Start drawing in camera mode
+	// Start drawing in camera mode
 		rl.BeginMode2D(camera)
-			// The planet !!!
-			rl.DrawCircleV(planet.position, planet.radius, rl.MAROON)
-			// The spaceship !!!
-			// The shape of the ship
-			p1_init := rl.Vector2{0, -20}
-			p2_init := rl.Vector2{-15, 15}
-			p3_init := rl.Vector2{15, 15}
-			p1_rotated := rl.Vector2 {
-				p1_init.x * math.cos(rotationRadian) - p1_init.y * math.sin(rotationRadian),
-				p1_init.x * math.sin(rotationRadian) + p1_init.y * math.cos(rotationRadian),
+			path_f32: [SIM_STEPS]rl.Vector2
+			for i in 0..<SIM_STEPS { // Convert path to f32 for drawing
+				path_f32[i] = {f32(path[i].x), f32(path[i].y)}
 			}
-			p2_rotated := rl.Vector2 {
-				p2_init.x * math.cos(rotationRadian) - p2_init.y * math.sin(rotationRadian),
-				p2_init.x * math.sin(rotationRadian) + p2_init.y * math.cos(rotationRadian),
-			}
-			p3_rotated := rl.Vector2 {
-				p3_init.x * math.cos(rotationRadian) - p3_init.y * math.sin(rotationRadian),
-				p3_init.x * math.sin(rotationRadian) + p3_init.y * math.cos(rotationRadian),
-			}
-			p1_final := rl.Vector2{p1_rotated.x + player.position.x, p1_rotated.y + player.position.y}
-			p2_final := rl.Vector2{p2_rotated.x + player.position.x, p2_rotated.y + player.position.y}
-			p3_final := rl.Vector2{p3_rotated.x + player.position.x, p3_rotated.y + player.position.y}
+			rl.DrawLineStrip(&path_f32[0], SIM_STEPS, rl.DARKGRAY)
+			
+		// The planet !!!
+			planet_pos_f32 := rl.Vector2{f32(planet.position.x), f32(planet.position.y)}
+			rl.DrawCircleV(planet_pos_f32, f32(planet.radius), rl.MAROON)
+		
+		// The spaceship !!!
+			rotationRadian := player.rotation * rl.DEG2RAD
+			// p1 := rl.Vector2{0, 20} // Ship model size - Independant of physics scale
+			// p1_rotation_x := p1.x * math.cos(rotationRadian) - p1.y * math.sin(rotationRadian)
+			// p1_rotatoin_y := p1.x * math.sin(rotationRadian) + p1.y * math.cos(rotationRadian)
+			// rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
+			
+			// The shape of the ship - A circle temporarily for simplicity
+			player_pos_f32 := rl.Vector2{f32(player.position.x), f32(player.position.y)}
+			rl.DrawCircleV(player_pos_f32, 10, rl.BLUE)
 
-			rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
-			// We pass a slice of our path array to this function
-			rl.DrawLineStrip(&path[0], SIM_STEPS, rl.DARKGRAY)		
 		rl.EndMode2D()
 
-		speed := rl.Vector2Length(player.velocity)
+		speed := Vector2_f64Length(player.velocity)
         altitude := planetDist - planet.radius
 		altitudeColor := rl.WHITE
 
