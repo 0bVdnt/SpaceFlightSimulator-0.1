@@ -17,6 +17,9 @@ Planet :: struct {
 	radius:   f32,
 }
 
+SIM_STEPS     :: 1500  // How many steps into the future to predict
+SIM_TIMESTEP  :: 0.2  // How large each simulation step is
+
 main :: proc() {
 	screenWidth :: 800
 	screenHeight :: 600
@@ -56,7 +59,7 @@ main :: proc() {
 
 	// Game loop
 	for !rl.WindowShouldClose() {
-
+		
 		// Updation logic
 		// Get vector from player to planet
 		playerToPlanet := rl.Vector2 {
@@ -74,7 +77,7 @@ main :: proc() {
 		if planetDist <= planet.radius {
 			// // Deflect player in the opposite direction after collision
 			// player.velocity = -player.velocity
-			
+
 			// teleport player to initial position
 			player.position = playerInitPos
 			player.velocity = playerInitVelo
@@ -91,17 +94,17 @@ main :: proc() {
 		// Apply this force to the velocity of the ship
 		player.velocity.x += direction.x * force
 		player.velocity.y += direction.y * force
-
+		
 		// Based on player input
 		rotationRadian := player.rotation * rl.DEG2RAD
 		if rl.IsKeyDown(rl.KeyboardKey.RIGHT) {
 			player.rotation += 2.0 // Rotate to right
 		}
-
+		
 		if rl.IsKeyDown(rl.KeyboardKey.LEFT) {
 			player.rotation -= 2.0 // Rotate leftwards
 		}
-
+		
 		if rl.IsKeyDown(rl.KeyboardKey.UP) {
 			// Acceleration based on rotation
 			acceleration := rl.Vector2 {
@@ -116,16 +119,46 @@ main :: proc() {
 		// Update position based on velocity
 		player.position.x += player.velocity.x
 		player.position.y += player.velocity.y
+		
+		// Trajectory Prediction:
+		// Create an array to store the points of our future path
+		path: [SIM_STEPS]rl.Vector2
+	
+		// Create the "ghost ship" with the player's current state
+		ghost_pos := player.position
+		ghost_vel := player.velocity
+	
+		// Run the prediction loop
+		for i in 0..<SIM_STEPS {
+			// 1. Calculate gravity on the ghost ship
+			ghostToPlanet := rl.Vector2{planet.position.x - ghost_pos.x, planet.position.y - ghost_pos.y}
+			distance := rl.Vector2Length(ghostToPlanet)
+			if distance < 1.0 { distance = 1.0 }
+	
+			force := G * planet.mass / (distance * distance)
+			direction := rl.Vector2{ghostToPlanet.x / distance, ghostToPlanet.y / distance}
+	
+			// 2. Update ghost's velocity (scaled by our timestep)
+			ghost_vel.x += direction.x * force * SIM_TIMESTEP
+			ghost_vel.y += direction.y * force * SIM_TIMESTEP
+	
+			// 3. Update ghost's position
+			ghost_pos.x += ghost_vel.x * SIM_TIMESTEP
+			ghost_pos.y += ghost_vel.y * SIM_TIMESTEP
+	
+			// 4. Store the new position in our path array
+			path[i] = ghost_pos
+		}
 
 		// Deceleration
 		// player.velocity.x *= 0.99
 		// player.velocity.y *= 0.99
 
-		// Screen Wrapping
-		if player.position.x > screenWidth {player.position.x = 0}
-		if player.position.x < 0 {player.position.x = screenWidth}
-		if player.position.y > screenHeight {player.position.y = 0}
-		if player.position.y < 0 {player.position.y = screenHeight}
+		// // Screen Wrapping
+		// if player.position.x > screenWidth {player.position.x = 0}
+		// if player.position.x < 0 {player.position.x = screenWidth}
+		// if player.position.y > screenHeight {player.position.y = 0}
+		// if player.position.y < 0 {player.position.y = screenHeight}
 
 		camera.target = player.position
 
@@ -166,8 +199,10 @@ main :: proc() {
 		p3_final := rl.Vector2{p3_rotated.x + player.position.x, p3_rotated.y + player.position.y}
 
 		rl.DrawTriangle(p1_final, p2_final, p3_final, rl.BLUE)
-		rl.EndMode2D()
+		// We pass a slice of our path array to this function
+		rl.DrawLineStrip(&path[0], SIM_STEPS, rl.DARKGRAY)
 
+		rl.EndMode2D()
 		// Things that shouldn't move with camera
 		// zoom_text := strings.clone_to_cstring(fmt.aprintf("Zoom: %v", camera.zoom, context.temp_allocator))
 		rl.DrawText(rl.TextFormat("Zoom: %.2f", camera.zoom), 10, 10, 20, rl.WHITE)
