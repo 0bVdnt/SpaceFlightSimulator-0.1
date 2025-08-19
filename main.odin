@@ -50,8 +50,8 @@ main :: proc() {
 	// Create planet instance
 	planet := Planet { // A planet similar to size of a moon
 		position = {0, 0},
-		mass     = 5.29e22,
-		radius   = 600,
+		mass     = 1.29e22,
+		radius   = 10000,
 	}
 	
 	G: f64 = 6.674e-11 // The gravitational constant
@@ -73,10 +73,10 @@ main :: proc() {
 	for !rl.WindowShouldClose() {
 		// Trajectory Prediction:
 		// Create an array to store the points of our future path
-		path: [SIM_STEPS]Vector2_f64
+		// path: [SIM_STEPS]Vector2_f64
 		planetDist: f64
 
-		if (!landed) {
+		if !landed {
 			// Updation logic
 			// Get vector from player to planet
 			playerToPlanet := Vector2_f64 {
@@ -161,18 +161,18 @@ main :: proc() {
 			ghost_vel := player.velocity
 		
 			// Run the prediction loop
-			for i in 0..<SIM_STEPS {
-				ghostToPlanet := Vector2_f64{planet.position.x - ghost_pos.x, planet.position.y - ghost_pos.y}
-				distGhost := Vector2_f64Length(ghostToPlanet)
-				if distGhost < 1.0 { distGhost = 1.0 }
-				forceGhost := G * planet.mass / (distGhost * distGhost)
-				direction := Vector2_f64{ghostToPlanet.x / distGhost, ghostToPlanet.y / distGhost}
-				ghost_vel.x += direction.x * forceGhost * SIM_TIMESTEP
-				ghost_vel.y += direction.y * forceGhost * SIM_TIMESTEP
-				ghost_pos.x += ghost_vel.x * SIM_TIMESTEP
-				ghost_pos.y += ghost_vel.y * SIM_TIMESTEP
-				path[i] = ghost_pos
-			}
+			// for i in 0..<SIM_STEPS {
+			// 	ghostToPlanet := Vector2_f64{planet.position.x - ghost_pos.x, planet.position.y - ghost_pos.y}
+			// 	distGhost := Vector2_f64Length(ghostToPlanet)
+			// 	if distGhost < 1.0 { distGhost = 1.0 }
+			// 	forceGhost := G * planet.mass / (distGhost * distGhost)
+			// 	direction := Vector2_f64{ghostToPlanet.x / distGhost, ghostToPlanet.y / distGhost}
+			// 	ghost_vel.x += direction.x * forceGhost * SIM_TIMESTEP
+			// 	ghost_vel.y += direction.y * forceGhost * SIM_TIMESTEP
+			// 	ghost_pos.x += ghost_vel.x * SIM_TIMESTEP
+			// 	ghost_pos.y += ghost_vel.y * SIM_TIMESTEP
+			// 	path[i] = ghost_pos
+			// }
 
 			// Deceleration
 			// player.velocity.x *= 0.99
@@ -188,6 +188,56 @@ main :: proc() {
 			camera.target = {f32(player.position.x), f32(player.position.y)}
 			camera.zoom += rl.GetMouseWheelMove() * camera.zoom * 0.1 // Zoom relative to current zoom level
 			if camera.zoom < 0.00001 {camera.zoom = 0.00001}
+		}
+		path: [SIM_STEPS]Vector2_f64
+		// Standard gravitational parameter (mu) - makes equations cleaner
+		mu := G * planet.mass;
+
+		// 1. Get state vectors relative to the planet
+		r_vec := player.position; // Since planet is at {0,0}
+		v_vec := player.velocity;
+
+		r := math.sqrt(r_vec.x*r_vec.x + r_vec.y*r_vec.y);
+		v_sq := v_vec.x*v_vec.x + v_vec.y*v_vec.y;
+
+		// 2. Calculate orbital elements
+		// Specific angular momentum (h)
+		h := r_vec.x*v_vec.y - r_vec.y*v_vec.x;
+
+		// Eccentricity vector (e_vec)
+		e_vec_x := (v_sq/mu - 1/r)*r_vec.x - (r_vec.x*v_vec.x + r_vec.y*v_vec.y)/mu * v_vec.x;
+		e_vec_y := (v_sq/mu - 1/r)*r_vec.y - (r_vec.x*v_vec.x + r_vec.y*v_vec.y)/mu * v_vec.y;
+		
+		eccentricity := math.sqrt(e_vec_x*e_vec_x + e_vec_y*e_vec_y);
+
+		// Semi-major axis (a)
+		semi_major_axis := 1 / (2/r - v_sq/mu);
+
+		if eccentricity < 1 { // We can only draw elliptical orbits
+			// 3. Calculate ellipse geometry for drawing
+			semi_minor_axis := semi_major_axis * math.sqrt(1 - eccentricity*eccentricity);
+			
+			// Center of the ellipse
+			center_x := -eccentricity * semi_major_axis * (e_vec_x / eccentricity);
+			center_y := -eccentricity * semi_major_axis * (e_vec_y / eccentricity);
+			
+			// Angle of the ellipse
+			angle := math.atan2(e_vec_y, e_vec_x);
+
+			// 4. Generate points along the calculated ellipse
+			for i in 0..<SIM_STEPS {
+				theta := f64(i) / f64(SIM_STEPS) * 2 * math.PI;
+				
+				// Point on a standard ellipse
+				x := semi_major_axis * math.cos(theta);
+				y := semi_minor_axis * math.sin(theta);
+				
+				// Rotate and translate the point to its correct position
+				rotated_x := x * math.cos(angle) - y * math.sin(angle) + center_x;
+				rotated_y := x * math.sin(angle) + y * math.cos(angle) + center_y;
+				
+				path[i] = {rotated_x, rotated_y};
+			}
 		}
 		
 	// Drawing
