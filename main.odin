@@ -27,6 +27,25 @@ Vector2_f64Length :: proc(v: Vector2_f64) -> f64 { // Manual Vector2Length for f
 	return math.sqrt(v.x*v.x + v.y*v.y);
 }
 
+// p1_init := rl.Vector2{0, -20}
+// 			p2_init := rl.Vector2{-15, 15}
+// 			p3_init := rl.Vector2{15, 15}
+// 			p1_rotated := rl.Vector2 {
+// 				p1_init.x * math.cos(rotationRadian) - p1_init.y * math.sin(rotationRadian),
+// 				p1_init.x * math.sin(rotationRadian) + p1_init.y * math.cos(rotationRadian),
+// 			}
+// 			p2_rotated := rl.Vector2 {
+// 				p2_init.x * math.cos(rotationRadian) - p2_init.y * math.sin(rotationRadian),
+// 				p2_init.x * math.sin(rotationRadian) + p2_init.y * math.cos(rotationRadian),
+// 			}
+// 			p3_rotated := rl.Vector2 {
+// 				p3_init.x * math.cos(rotationRadian) - p3_init.y * math.sin(rotationRadian),
+// 				p3_init.x * math.sin(rotationRadian) + p3_init.y * math.cos(rotationRadian),
+// 			}
+// 			p1_final := rl.Vector2{p1_rotated.x + player.position.x, p1_rotated.y + player.position.y}
+// 			p2_final := rl.Vector2{p2_rotated.x + player.position.x, p2_rotated.y + player.position.y}
+// 			p3_final := rl.Vector2{p3_rotated.x + player.position.x, p3_rotated.y + player.position.y}
+
 main :: proc() {
 	screenWidth :: 800
 	screenHeight :: 600
@@ -37,7 +56,7 @@ main :: proc() {
 	// Set game frame rate to run at 60 fps
 	rl.SetTargetFPS(60)
 	
-	playerInitPos := Vector2_f64{-1_000_000, 0} // 1000 km away
+	playerInitPos := Vector2_f64{-2_000_000, 0} // 1000 km away
 	playerInitVelo := Vector2_f64{0, 250} // Orbital Velocity in m/s
 	
 	// Create Ship instance
